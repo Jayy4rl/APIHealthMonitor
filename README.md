@@ -1,12 +1,12 @@
 # API Health Monitor
 
-A multi-tenant API health monitoring service in Rust. Users register endpoints to monitor; a background scheduler checks them on their own intervals, records latency and status history, and sends webhook alerts when an endpoint's health status changes.
+An API health monitoring service in Rust. Users register endpoints to monitor; a background scheduler checks them on their own intervals, records latency and status history, and sends webhook alerts when an endpoint's health status changes.
 
 **Stack:** Rust · Axum · SQLx · PostgreSQL · Tokio · reqwest · JWT
 
 ## How it works
 
-A background task ticks every 5 seconds and queries the database for endpoints that are due for a check — due-ness is computed in SQL by comparing each endpoint's last check time plus its `check_interval_seconds` against `now()`. Due endpoints are checked concurrently (5 at a time), each result is written to `health_check`, and if an endpoint's status changed since the last check, the user's active webhooks are notified.
+A background task ticks every 5 seconds and queries the database for endpoints that are due for a check. This is computed in SQL by comparing each endpoint's last check time plus its `check_interval_seconds` against `now()`. Due endpoints are checked concurrently (5 at a time), each result is written to `health_check`, and if an endpoint's status changed since the last check, the user's active webhooks are notified.
 
 Health statuses: `Healthy` (2xx response), `Unhealthy` (non-2xx response), `Down` (unreachable).
 
