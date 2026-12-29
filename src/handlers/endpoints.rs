@@ -188,5 +188,12 @@ pub async fn delete_endpoint(
                 Json(json!({"error":"Endpoint not found"})),
             )
         })?;
+
+        if result.rows_affected() == 0 {
+            return Err((
+                StatusCode::NOT_FOUND,
+                Json(json!({"error":"Endpoint not found"})),
+            ))
+        }
     Ok((StatusCode::OK, Json(json!({"message":"Endpoint deleted"}))))
 }
