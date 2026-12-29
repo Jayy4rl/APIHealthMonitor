@@ -1,13 +1,15 @@
-use handlers::endpoints::{create_endpoint, get_endpoints, get_endpoint_by_id, update_endpoint, delete_endpoint};
-use handlers::webhooks::{create_webhook, get_webhooks, get_webhook_by_id, update_webhook, delete_webhook};
-use handlers::auth::{register, login};
-use handlers::scheduler::scheduler;
-use handlers::health_check::get_health_check_history;
 use anyhow::Result;
-use axum::{
-    Json, Router, http::StatusCode, routing::get, routing::post,
-};
+use axum::{Json, Router, http::StatusCode, routing::get, routing::post};
 use dotenvy::dotenv;
+use handlers::auth::{login, register};
+use handlers::endpoints::{
+    create_endpoint, delete_endpoint, get_endpoint_by_id, get_endpoints, update_endpoint,
+};
+use handlers::health_check::get_health_check_history;
+use handlers::scheduler::scheduler;
+use handlers::webhooks::{
+    create_webhook, delete_webhook, get_webhook_by_id, get_webhooks, update_webhook,
+};
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -15,19 +17,19 @@ use sqlx::postgres::PgPoolOptions;
 use std::env;
 use std::sync::Arc;
 
+pub mod handlers;
 mod middleware;
 mod models;
-mod handlers;
 
 #[derive(Deserialize)]
 struct AuthRequest {
     email: String,
     password: String,
 }
-struct AppState {
-    db: PgPool,
-    encode_key: EncodingKey,
-    decode_key: DecodingKey,
+pub struct AppState {
+   pub db: PgPool,
+   pub encode_key: EncodingKey,
+   pub decode_key: DecodingKey,
 }
 
 type ApiResult<T> = Result<T, (StatusCode, Json<serde_json::Value>)>;
@@ -42,22 +44,10 @@ async fn database_connection() -> Result<PgPool> {
     Ok(connect)
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    dotenv().ok();
-    tracing_subscriber::fmt::init();
-    let pool = database_connection().await?;
-    let jwt_secret = env::var("JWT_SECRET").expect("JWT_SECRET must be set");
-    let encode_key = EncodingKey::from_secret(jwt_secret.as_bytes());
-    let decode_key = DecodingKey::from_secret(jwt_secret.as_bytes());
-    let state = Arc::new(AppState {
-        db: pool,
-        encode_key: encode_key,
-        decode_key: decode_key,
-    });
+pub fn router(state: Arc<AppState>) -> Router{
 
-    tokio::spawn(scheduler(state.clone()));
-    let app: Router = Router::new()
+
+    Router::new()
         .route("/register", post(register))
         .route("/login", post(login))
         .route("/endpoints", post(create_endpoint).get(get_endpoints))
@@ -75,9 +65,30 @@ async fn main() -> Result<()> {
                 .put(update_webhook)
                 .delete(delete_webhook),
         )
-        .with_state(state);
+        .with_state(state)
+    
+}
+
+
+#[tokio::main]
+async fn main() -> Result<()> {
+         dotenv().ok();
+    tracing_subscriber::fmt::init();
+    let pool = database_connection().await?;
+    let jwt_secret = env::var("JWT_SECRET").expect("JWT_SECRET must be set");
+    let encode_key = EncodingKey::from_secret(jwt_secret.as_bytes());
+    let decode_key = DecodingKey::from_secret(jwt_secret.as_bytes());
+    let state = Arc::new(AppState {
+        db: pool,
+        encode_key: encode_key,
+        decode_key: decode_key,
+    });
+
+        tokio::spawn(scheduler(state.clone()));
+   let app = router(state);
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
     axum::serve(listener, app).await?;
 
     Ok(())
 }
+
